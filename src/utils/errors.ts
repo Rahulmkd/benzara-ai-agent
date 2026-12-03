@@ -195,11 +195,28 @@ interface AxiosLikeError {
   response?: {
     status?: number;
     headers?: Record<string, unknown>;
+    data?: unknown;
   };
   config?: {
     url?: string;
     method?: string;
   };
+}
+
+function formatAxiosResponseBody(data: unknown): string | undefined {
+  if (data === undefined || data === null) return undefined;
+  if (Buffer.isBuffer(data) || data instanceof ArrayBuffer) {
+    const text = Buffer.from(data as ArrayBuffer).toString("utf8").trim();
+    return text ? text.slice(0, 500) : undefined;
+  }
+  if (typeof data === "string") {
+    return data.trim().slice(0, 500);
+  }
+  try {
+    return JSON.stringify(data).slice(0, 500);
+  } catch {
+    return undefined;
+  }
 }
 
 function isAxiosLikeError(error: unknown): error is AxiosLikeError {
@@ -290,7 +307,9 @@ export function normalizeError(error: unknown, fallbackContext?: Record<string, 
 
     const networkRetryable = error.code !== undefined && TRANSIENT_NETWORK_CODES.has(error.code);
     const statusRetryable = status !== undefined && RETRYABLE_HTTP_STATUSES.has(status);
-    return new ExternalApiError(error.message, {
+    const bodyDetail = formatAxiosResponseBody(error.response?.data);
+    const fullMessage = bodyDetail ? `${error.message}: ${bodyDetail}` : error.message;
+    return new ExternalApiError(fullMessage, {
       provider,
       statusCode: status,
       isRetryable: networkRetryable || statusRetryable,
@@ -316,12 +335,36 @@ export function normalizeError(error: unknown, fallbackContext?: Record<string, 
     const provider = String(fallbackContext?.provider ?? "external");
 
     if (statusCode === 429) {
-      return new RateLimitError(error.message, {
+      const retryAfterMs = extractRetryAfterFromMessage(error.message);
+      const isZeroQuota = /limit:\s*0\b/i.test(error.message);
+      const isLongCooldown = retryAfterMs !== undefined && retryAfterMs > 120_000;
+      const err = new RateLimitError(error.message, {
         provider,
-        retryAfterMs: extractRetryAfterFromMessage(error.message),
-        context: { errorName: error.name, errCode, ...fallbackContext },
+        retryAfterMs,
+        context: {
+          errorName: error.name,
+          errCode,
+          isZeroQuota,
+          ...fallbackContext,
+        },
         cause: error,
       });
+      if (isZeroQuota || isLongCooldown) {
+        return new ExternalApiError(error.message, {
+          provider,
+          statusCode: 429,
+          isRetryable: false,
+          context: {
+            errorName: error.name,
+            errCode,
+            isZeroQuota,
+            retryAfterMs,
+            ...fallbackContext,
+          },
+          cause: error,
+        });
+      }
+      return err;
     }
 
     if (isNetworkTransient || isStatusTransient || isTimeoutName || statusCode !== undefined) {
