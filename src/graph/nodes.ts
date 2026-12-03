@@ -593,6 +593,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
     await ensureDir(outputDir);
 
     const summaryJsonPath = path.join(outputDir, "pipeline_execution_summary.json");
+    const finalReportJsonPath = path.join(outputDir, "final_report.json");
     const summaryMdPath = path.join(outputDir, "execution_report.md");
 
     const updatedStatuses: Record<string, NodeExecutionStatus> = {
@@ -603,6 +604,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
     const allOutputPaths: Record<string, string> = {
       ...state.outputPaths,
       pipelineExecutionSummaryJson: summaryJsonPath,
+      finalReportJson: finalReportJsonPath,
       executionReportMarkdown: summaryMdPath,
     };
 
@@ -674,6 +676,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
     };
 
     await writeJsonFile(summaryJsonPath, executionSummary);
+    await writeJsonFile(finalReportJsonPath, executionSummary);
     await fs.writeFile(summaryMdPath, buildExecutionMarkdown(executionSummary), "utf8");
 
     logger.info(
@@ -681,6 +684,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
         overallStatus,
         durationMs,
         summaryJsonPath,
+        finalReportJsonPath,
         summaryMdPath,
       },
       "Pipeline execution summary exported",
@@ -692,6 +696,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
       nodeStatuses: { exportReports: "COMPLETED" },
       outputPaths: {
         pipelineExecutionSummaryJson: summaryJsonPath,
+        finalReportJson: finalReportJsonPath,
         executionReportMarkdown: summaryMdPath,
       },
     };
