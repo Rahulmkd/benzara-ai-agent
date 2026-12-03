@@ -38,7 +38,7 @@ Automated E-Commerce AI Agent pipeline built with **Node.js**, **TypeScript**, *
    cp .env.example .env
    ```
    - `GEMINI_API_KEY`: Required for Gemini LLM operations
-   - `GEMINI_MODEL`: Default `gemini-2.5-flash`
+   - `GEMINI_MODEL`: Default `gemini-3.5-flash-lite`
    - `IMAGE_PROVIDER`: `gemini` | `openai` | `stability` (`IMAGE_API_KEY` required for non-Gemini providers)
    - `SEARCH_PROVIDER`: `serper` | `tavily` | `google_cse` | `none` (`SEARCH_API_KEY` required unless `none`; `GOOGLE_CSE_ID` also required for `google_cse`)
    - `NODE_ENV`: `development` | `production` | `test`

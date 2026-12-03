@@ -12,7 +12,7 @@ describe("parseEnv", () => {
     });
 
     expect(env.GEMINI_API_KEY).toBe("test-gemini-key");
-    expect(env.GEMINI_MODEL).toBe("gemini-2.5-flash");
+    expect(env.GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
     expect(env.IMAGE_PROVIDER).toBe("gemini");
     expect(env.SEARCH_PROVIDER).toBe("none");
     expect(env.NODE_ENV).toBe("test");

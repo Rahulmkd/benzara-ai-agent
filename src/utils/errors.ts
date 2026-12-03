@@ -293,17 +293,29 @@ export function normalizeError(error: unknown, fallbackContext?: Record<string, 
   }
 
   if (error instanceof Error) {
-    const errCode = getErrorCodeProperty(error);
+    const errCode = getErrorCodeProperty(error) ?? getErrorCodeProperty(error.cause);
     const statusCode = getStatusCodeProperty(error);
-    const isNetworkTransient = errCode !== undefined && TRANSIENT_NETWORK_CODES.has(errCode);
+    const isFetchNetworkError =
+      error.name === "TypeError" && error.message.toLowerCase().includes("fetch failed");
+    const isNetworkTransient =
+      isFetchNetworkError || (errCode !== undefined && TRANSIENT_NETWORK_CODES.has(errCode));
     const isStatusTransient = statusCode !== undefined && RETRYABLE_HTTP_STATUSES.has(statusCode);
     const isTimeoutName = error.name === "TimeoutError" || error.name === "AbortError";
+    const provider = String(fallbackContext?.provider ?? "external");
 
-    if (isNetworkTransient || isStatusTransient || isTimeoutName) {
+    if (statusCode === 429) {
+      return new RateLimitError(error.message, {
+        provider,
+        context: { errorName: error.name, errCode, ...fallbackContext },
+        cause: error,
+      });
+    }
+
+    if (isNetworkTransient || isStatusTransient || isTimeoutName || statusCode !== undefined) {
       return new AppError(error.message, {
         code: isTimeoutName ? ErrorCode.TIMEOUT_ERROR : ErrorCode.EXTERNAL_API_ERROR,
         statusCode,
-        isRetryable: error.name !== "AbortError",
+        isRetryable: (isNetworkTransient || isStatusTransient || isTimeoutName) && error.name !== "AbortError",
         context: { errorName: error.name, errCode, ...fallbackContext },
         cause: error,
       });

@@ -30,7 +30,7 @@ export const EnvSchema = z
     ),
     GEMINI_MODEL: z.preprocess(
       emptyStringToUndefined,
-      z.string().trim().min(1).default("gemini-2.5-flash"),
+      z.string().trim().min(1).default("gemini-3.5-flash-lite"),
     ),
     IMAGE_PROVIDER: z.preprocess(
       emptyStringToUndefined,
