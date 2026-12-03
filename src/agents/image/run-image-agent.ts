@@ -55,6 +55,7 @@ async function run(): Promise<void> {
     provider,
     apiKey,
     model: process.env.IMAGE_MODEL?.trim() || undefined,
+    cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || undefined,
     concurrency: 1,
     logger,
   });

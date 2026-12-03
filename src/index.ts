@@ -101,8 +101,12 @@ async function main(): Promise<void> {
   });
 
   const imageProvider =
-    (process.env.IMAGE_PROVIDER?.trim() as "gemini" | "stability" | "openai" | undefined) ??
-    "gemini";
+    (process.env.IMAGE_PROVIDER?.trim() as
+      | "gemini"
+      | "stability"
+      | "openai"
+      | "cloudflare"
+      | undefined) ?? "gemini";
   const searchProvider =
     (process.env.SEARCH_PROVIDER?.trim() as
       | "serper"
@@ -129,6 +133,7 @@ async function main(): Promise<void> {
     imageProvider,
     imageApiKey: process.env.IMAGE_API_KEY?.trim(),
     imageModel: process.env.IMAGE_MODEL?.trim(),
+    cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim(),
     searchProvider,
     searchApiKey: process.env.SEARCH_API_KEY?.trim(),
     googleCseId: process.env.GOOGLE_CSE_ID?.trim(),

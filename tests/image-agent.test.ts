@@ -10,7 +10,10 @@ import {
   selectInteriorEnvironment,
 } from "../src/agents/image/image-agent.js";
 import type { CleanedVendorProduct } from "../src/models/vendor.schema.js";
-import type { IImageGenerationService } from "../src/services/image.service.js";
+import {
+  type IImageGenerationService,
+  ImageGenerationService,
+} from "../src/services/image.service.js";
 import { ExternalApiError, ValidationError } from "../src/utils/errors.js";
 import {
   downloadSourceImage,
@@ -191,5 +194,64 @@ describe("image utils & lifestyle image agent", () => {
 
     expect(run2.report.summary.skippedExistingCount).toBe(1);
     expect(generateSpy).toHaveBeenCalledTimes(1); // Only called for SKU-QUOTA-ZERO
+  });
+
+  it("supports Cloudflare Workers AI (flux-1-schnell JSON and stable-diffusion-img2img binary)", async () => {
+    const samplePng = await createSamplePng(512, 512);
+
+    const fluxHttpClient = {
+      post: vi.fn().mockResolvedValue({
+        headers: { "content-type": "application/json" },
+        data: Buffer.from(
+          JSON.stringify({
+            success: true,
+            result: { image: samplePng.toString("base64") },
+          }),
+        ),
+      }),
+    } as unknown as AxiosInstance;
+
+    const fluxService = new ImageGenerationService({
+      provider: "cloudflare",
+      apiKey: "cf-token",
+      cloudflareAccountId: "cf-account",
+      model: "@cf/black-forest-labs/flux-1-schnell",
+      minRequestIntervalMs: 0,
+      httpClient: fluxHttpClient,
+    });
+
+    const fluxRes = await fluxService.generateLifestyleImage({
+      sku: "BM349936",
+      sourceImageBuffer: samplePng,
+      sourceMimeType: "image/png",
+      prompt: "Living room recliner",
+    });
+    expect(fluxRes.provider).toBe("cloudflare");
+    expect(fluxRes.imageBuffer.length).toBeGreaterThan(0);
+
+    const img2imgHttpClient = {
+      post: vi.fn().mockResolvedValue({
+        headers: { "content-type": "image/png" },
+        data: samplePng,
+      }),
+    } as unknown as AxiosInstance;
+
+    const img2imgService = new ImageGenerationService({
+      provider: "cloudflare",
+      apiKey: "cf-token",
+      cloudflareAccountId: "cf-account",
+      model: "@cf/runwayml/stable-diffusion-v1-5-img2img",
+      minRequestIntervalMs: 0,
+      httpClient: img2imgHttpClient,
+    });
+
+    const img2imgRes = await img2imgService.generateLifestyleImage({
+      sku: "BM349936",
+      sourceImageBuffer: samplePng,
+      sourceMimeType: "image/png",
+      prompt: "Living room recliner",
+    });
+    expect(img2imgRes.provider).toBe("cloudflare");
+    expect(img2imgRes.imageBuffer.equals(samplePng)).toBe(true);
   });
 });

@@ -107,9 +107,10 @@ export interface GraphDependencies {
   salesInsightProvider?: SalesInsightProvider;
   geminiApiKey?: string;
   geminiModel?: string;
-  imageProvider?: "gemini" | "stability" | "openai";
+  imageProvider?: "gemini" | "stability" | "openai" | "cloudflare";
   imageApiKey?: string;
   imageModel?: string;
+  cloudflareAccountId?: string;
   searchProvider?: "serper" | "tavily" | "google_cse" | "gemini_search" | "none";
   searchApiKey?: string;
   googleCseId?: string;

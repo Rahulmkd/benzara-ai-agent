@@ -95,6 +95,7 @@ export interface ImageAgentConfig {
   provider?: ImageProviderName;
   apiKey?: string;
   model?: string;
+  cloudflareAccountId?: string;
   downloadTimeoutMs?: number;
   httpClient?: AxiosInstance;
   concurrency?: number;
@@ -215,6 +216,7 @@ export class ImageAgent {
         provider: config.provider,
         apiKey: config.apiKey,
         model: config.model,
+        cloudflareAccountId: config.cloudflareAccountId,
         logger: this.logger,
       });
     } else {

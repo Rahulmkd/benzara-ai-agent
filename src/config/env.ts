@@ -34,9 +34,10 @@ export const EnvSchema = z
     ),
     IMAGE_PROVIDER: z.preprocess(
       emptyStringToUndefined,
-      z.enum(["gemini", "openai", "stability"]).default("gemini"),
+      z.enum(["gemini", "openai", "stability", "cloudflare"]).default("gemini"),
     ),
     IMAGE_API_KEY: optionalNonEmptyString,
+    CLOUDFLARE_ACCOUNT_ID: optionalNonEmptyString,
     SEARCH_PROVIDER: z.preprocess(
       emptyStringToUndefined,
       z.enum(["serper", "tavily", "google_cse", "gemini_search", "none"]).default("serper"),
@@ -50,6 +51,14 @@ export const EnvSchema = z
         code: "custom",
         path: ["IMAGE_API_KEY"],
         message: `IMAGE_API_KEY is required when IMAGE_PROVIDER is set to "${env.IMAGE_PROVIDER}"`,
+      });
+    }
+
+    if (env.IMAGE_PROVIDER === "cloudflare" && !env.CLOUDFLARE_ACCOUNT_ID) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CLOUDFLARE_ACCOUNT_ID"],
+        message: 'CLOUDFLARE_ACCOUNT_ID is required when IMAGE_PROVIDER is set to "cloudflare"',
       });
     }
 

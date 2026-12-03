@@ -290,6 +290,7 @@ export function createPipelineNodes(deps: GraphDependencies = {}) {
           provider,
           apiKey,
           model: deps.imageModel,
+          cloudflareAccountId: deps.cloudflareAccountId,
           logger,
         });
 

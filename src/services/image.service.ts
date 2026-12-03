@@ -5,7 +5,7 @@ import { AppError, ErrorCode, ExternalApiError, normalizeError } from "../utils/
 import { getLogger } from "../utils/logger.js";
 import { sleep, withRetry } from "../utils/retry.js";
 
-export type ImageProviderName = "gemini" | "stability" | "openai";
+export type ImageProviderName = "gemini" | "stability" | "openai" | "cloudflare";
 
 export interface LifestyleImageRequest {
   sku: string;
@@ -31,6 +31,7 @@ export interface ImageServiceConfig {
   provider: ImageProviderName;
   apiKey: string;
   model?: string;
+  cloudflareAccountId?: string;
   timeoutMs?: number;
   minRequestIntervalMs?: number;
   maxRetries?: number;
@@ -74,12 +75,21 @@ export const IMAGE_PROVIDER_RESEARCH: ProviderCapabilitySummary[] = [
     estimatedPricing: "Pay-per-image / multimodal tokens (~$0.04-$0.19 per 1024x1024 edit depending on quality).",
     commercialUsageTerms: "Customer owns generated outputs; commercial use permitted under OpenAI terms.",
   },
+  {
+    provider: "cloudflare",
+    defaultModel: "@cf/runwayml/stable-diffusion-v1-5-img2img",
+    supportsImageToImage: true,
+    freeTierAvailable: "10,000 Neurons/day free on Workers AI without credit card (flux-1-schnell text-to-image or stable-diffusion-v1-5-img2img).",
+    estimatedPricing: "Free up to 10,000 Neurons/day; ~$0.011 per 1,000 Neurons beyond free allocation.",
+    commercialUsageTerms: "Commercial use permitted under Cloudflare Workers AI terms.",
+  },
 ];
 
 const DEFAULT_MODELS: Record<ImageProviderName, string> = {
   gemini: "gemini-3.1-flash-lite-image",
   stability: "sd3.5-medium",
   openai: "gpt-image-1",
+  cloudflare: "@cf/runwayml/stable-diffusion-v1-5-img2img",
 };
 
 class IntervalRateLimiter {
@@ -105,6 +115,7 @@ export class ImageGenerationService implements IImageGenerationService {
   public readonly providerName: ImageProviderName;
   public readonly modelName: string;
   private readonly apiKey: string;
+  private readonly cloudflareAccountId: string | undefined;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
   private readonly rateLimiter: IntervalRateLimiter;
@@ -114,6 +125,7 @@ export class ImageGenerationService implements IImageGenerationService {
   constructor(config: ImageServiceConfig) {
     this.providerName = config.provider;
     this.apiKey = config.apiKey?.trim() ?? "";
+    this.cloudflareAccountId = config.cloudflareAccountId?.trim();
     this.modelName = config.model?.trim() || DEFAULT_MODELS[config.provider];
     this.timeoutMs = config.timeoutMs ?? 60_000;
     this.maxRetries = Math.max(1, config.maxRetries ?? 3);
@@ -137,6 +149,17 @@ export class ImageGenerationService implements IImageGenerationService {
         },
       );
     }
+
+    if (this.providerName === "cloudflare" && !this.cloudflareAccountId) {
+      throw new AppError(
+        'ImageGenerationService provider "cloudflare" requires cloudflareAccountId',
+        {
+          code: ErrorCode.CONFIGURATION_ERROR,
+          isRetryable: false,
+          context: { provider: this.providerName },
+        },
+      );
+    }
   }
 
   public async generateLifestyleImage(
@@ -153,6 +176,8 @@ export class ImageGenerationService implements IImageGenerationService {
               return await this.generateWithStability(request);
             case "openai":
               return await this.generateWithOpenAi(request);
+            case "cloudflare":
+              return await this.generateWithCloudflare(request);
           }
         } catch (error) {
           throw normalizeError(error, {
@@ -394,6 +419,73 @@ export class ImageGenerationService implements IImageGenerationService {
       isRetryable: false,
       context: { sku: request.sku },
     });
+  }
+
+  private async generateWithCloudflare(
+    request: LifestyleImageRequest,
+  ): Promise<LifestyleImageResult> {
+    const endpoint = `https://api.cloudflare.com/client/v4/accounts/${this.cloudflareAccountId}/ai/run/${this.modelName}`;
+    const isImg2Img = /img2img|inpainting/i.test(this.modelName);
+
+    const payload = isImg2Img
+      ? {
+          prompt: request.prompt.slice(0, 2000),
+          negative_prompt:
+            "plain white background, blank studio backdrop, isolated cutout, distorted furniture, blurry",
+          image_b64: request.sourceImageBuffer.toString("base64"),
+          strength: 0.62,
+          num_steps: 20,
+          guidance: 7.5,
+          width: 512,
+          height: 512,
+        }
+      : {
+          prompt: request.prompt.slice(0, 2000),
+          steps: 4,
+        };
+
+    const response = await this.httpClient.post<ArrayBuffer>(endpoint, payload, {
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      responseType: "arraybuffer",
+      timeout: this.timeoutMs,
+    });
+
+    const contentType = String(response.headers["content-type"] ?? "").toLowerCase();
+    const rawBuffer = Buffer.from(response.data);
+
+    if (contentType.includes("application/json")) {
+      const json = JSON.parse(rawBuffer.toString("utf8")) as {
+        success?: boolean;
+        errors?: Array<{ message?: string }>;
+        result?: { image?: string };
+      };
+      if (json.success === false || !json.result?.image) {
+        const msg =
+          json.errors?.map((e) => e.message).filter(Boolean).join("; ") ||
+          "Cloudflare Workers AI returned no image";
+        throw new ExternalApiError(msg, {
+          provider: "cloudflare",
+          isRetryable: false,
+          context: { sku: request.sku, model: this.modelName },
+        });
+      }
+      return {
+        imageBuffer: Buffer.from(json.result.image, "base64"),
+        mimeType: "image/jpeg",
+        provider: "cloudflare",
+        model: this.modelName,
+      };
+    }
+
+    return {
+      imageBuffer: rawBuffer,
+      mimeType: contentType.startsWith("image/") ? contentType : "image/png",
+      provider: "cloudflare",
+      model: this.modelName,
+    };
   }
 }
 
