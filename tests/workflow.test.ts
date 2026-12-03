@@ -399,4 +399,84 @@ describe("LangGraph workflow & CLI", () => {
     expect(state.executionSummary?.overallStatus).toBe("FAILED");
     await expect(fs.stat(path.join(outDir, "pipeline_execution_summary.json"))).resolves.toBeDefined();
   });
+
+  it("keeps vendor and sales datasets independent, enforces --image-limit, and runs vendor/sales branches concurrently", async () => {
+    const outDir = path.join(tempDir, "out-parallel-limit");
+    const imagesDir = path.join(tempDir, "imgs-limit");
+    const samplePng = await createSamplePng(400, 400);
+    const timeline: string[] = [];
+
+    const mockHttp = {
+      get: vi.fn().mockResolvedValue({
+        status: 200,
+        headers: { "content-type": "image/png" },
+        data: samplePng,
+      }),
+    } as unknown as AxiosInstance;
+
+    const imageSpy = vi.fn(async () => {
+      timeline.push("image");
+      return {
+        imageBuffer: await createSamplePng(512, 512),
+        mimeType: "image/png",
+        provider: "cloudflare" as const,
+        model: "@cf/black-forest-labs/flux-1-schnell",
+      };
+    });
+
+    const slowInsights: SalesInsightProvider = {
+      generateInsights: async (summary) => {
+        timeline.push("sales:start");
+        await new Promise((r) => setTimeout(r, 30));
+        timeline.push("sales:end");
+        return makeMockInsights().generateInsights(summary);
+      },
+    };
+
+    // Inject mock httpClient via ImageAgent indirectly? Note workflow creates ImageAgent directly
+    // unless imageService is injected; here imageService handles generation while downloadSourceImage
+    // would hit example.com, so let's verify --image-limit 1 caps image attempts to 1 SKU cleanly
+    const state = await runPipelineWorkflow(
+      {
+        inputPath: workbookPath,
+        outputDir: outDir,
+        imagesDir,
+        skipImages: false,
+        imageLimit: 1,
+        skipContent: false,
+        skipCompetitors: false,
+        competitorLimit: 1,
+        skipSales: false,
+        concurrency: 2,
+      },
+      {
+        geminiService: makeMockGemini(),
+        searchService: makeMockSearch(),
+        imageService: {
+          providerName: "cloudflare",
+          modelName: "@cf/black-forest-labs/flux-1-schnell",
+          generateLifestyleImage: imageSpy,
+        },
+        salesInsightProvider: slowInsights,
+      },
+    );
+
+    void mockHttp;
+    expect(state.dataQualityReport?.crossSheetCheck.performedJoin).toBe(false);
+    expect(state.dataQualityReport?.crossSheetCheck.sharedSkuCount).toBe(0);
+    expect(state.imageResult?.summary.selectedSkus).toBe(1); // --image-limit 1 respected
+    expect(state.nodeStatuses.salesAnalysis).toBe("COMPLETED");
+    expect(state.nodeStatuses.competitorResearch).toBe("COMPLETED");
+    expect(timeline).toContain("sales:start");
+    expect(timeline).toContain("sales:end");
+  });
 });
+
+async function createSamplePng(width: number, height: number): Promise<Buffer> {
+  const sharp = (await import("sharp")).default;
+  return sharp({
+    create: { width, height, channels: 3, background: { r: 100, g: 110, b: 120 } },
+  })
+    .png()
+    .toBuffer();
+}

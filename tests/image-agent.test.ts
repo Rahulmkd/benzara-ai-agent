@@ -254,4 +254,55 @@ describe("image utils & lifestyle image agent", () => {
     expect(img2imgRes.provider).toBe("cloudflare");
     expect(img2imgRes.imageBuffer.equals(samplePng)).toBe(true);
   });
+
+  it("downloads valid source images, rejects corrupt generated buffers, and enforces maxNewGenerations <= 3", async () => {
+    const validSource = await createSamplePng(400, 400);
+    const validGenerated = await createSamplePng(512, 512);
+    const okHttp = {
+      get: vi.fn().mockResolvedValue({
+        status: 200,
+        headers: { "content-type": "image/png" },
+        data: validSource,
+      }),
+    } as unknown as AxiosInstance;
+
+    const dl = await downloadSourceImage("https://example.com/ok.png", { httpClient: okHttp });
+    expect(dl.buffer.equals(validSource)).toBe(true);
+
+    const corruptService: IImageGenerationService = {
+      providerName: "cloudflare",
+      modelName: "@cf/black-forest-labs/flux-1-schnell",
+      generateLifestyleImage: vi.fn(async (req) => ({
+        imageBuffer:
+          req.sku === "SKU-CORRUPT"
+            ? Buffer.from("not-valid-image-bytes", "utf8")
+            : validGenerated,
+        mimeType: "image/png",
+        provider: "cloudflare",
+        model: "@cf/black-forest-labs/flux-1-schnell",
+      })),
+    };
+
+    const imagesDir = path.join(tempDir, "capped-images");
+    const agent = new ImageAgent({ imageService: corruptService, httpClient: okHttp });
+    const res = await agent.run(
+      [
+        makeVendorProduct("SKU-CORRUPT"),
+        makeVendorProduct("SKU-GOOD-1"),
+        makeVendorProduct("SKU-GOOD-2"),
+        makeVendorProduct("SKU-GOOD-3"),
+      ],
+      {
+        imagesDir,
+        maxNewGenerations: 3,
+        writeReport: false,
+      },
+    );
+
+    expect(res.report.summary.selectedSkus).toBe(3); // Capped at 3
+    expect(res.report.summary.failedCount).toBe(1); // SKU-CORRUPT rejected by Sharp
+    expect(res.report.summary.generatedCount).toBe(2);
+    await expect(fs.stat(path.join(imagesDir, "SKU-CORRUPT.png"))).rejects.toThrow();
+    expect(await isExistingImageValid(path.join(imagesDir, "SKU-GOOD-1.png"))).toBe(true);
+  });
 });

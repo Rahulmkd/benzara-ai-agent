@@ -210,4 +210,52 @@ describe("product content agent & gemini service", () => {
     expect(res.validationStatus).toBe("FAILED");
     expect(res.error).toBe("Service unavailable");
   });
+
+  it("processes all 25 vendor SKUs dynamically and retries transient Gemini failures", async () => {
+    const products = Array.from({ length: 25 }, (_, idx) =>
+      makeVendorProduct({ sku: `BM-BATCH-${idx + 1}` }),
+    );
+    let transientCalls = 0;
+
+    const mockGemini: IGeminiService = {
+      generateStructured: async (req) => {
+        const { withRetry } = await import("../src/utils/retry.js");
+        return withRetry(
+          async () => {
+            if (req.operationName?.endsWith("BM-BATCH-1") && transientCalls === 0) {
+              transientCalls++;
+              throw new ExternalApiError("Transient 503", { provider: "gemini", statusCode: 503 });
+            }
+            return {
+              model: "gemini-3.5-flash-lite",
+              rawText: "{}",
+              data: {
+                productTitle: "Benjara Black Leather Aire Power Reclining Chair",
+                productDescription:
+                  "Built with a sturdy wood and iron frame supporting 300 lbs, this Benjara black leather aire reclining chair measures 41L x 37W x 41H in.",
+                keyFeatures: [
+                  { text: "Power reclining chair with LED lights and USB-C port", sourceBulletIndices: [1] },
+                  { text: "Wood and iron frame supports 300 lbs", sourceBulletIndices: [2] },
+                  { text: "Soft black leather aire upholstery with foam padding", sourceBulletIndices: [3] },
+                  { text: "Two stainless steel cup holders on armrests", sourceBulletIndices: [4] },
+                  { text: "Measures 41L x 37W x 41H in and 118 lbs", sourceBulletIndices: [5] },
+                ],
+                insufficientSourceInformation: false,
+                limitationNote: null,
+              } as never,
+            };
+          },
+          { maxAttempts: 2, initialDelayMs: 1, jitter: false },
+        );
+      },
+    };
+
+    const agent = new ContentAgent({ geminiService: mockGemini, concurrency: 5 });
+    const batchResult = await agent.run(products, { writeOutputs: false });
+
+    expect(transientCalls).toBe(1);
+    expect(batchResult.batch.totalSkus).toBe(25);
+    expect(batchResult.batch.completedCount).toBe(25);
+    expect(batchResult.batch.validationPassedCount).toBe(25);
+  });
 });

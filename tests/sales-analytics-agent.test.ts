@@ -238,6 +238,34 @@ describe("sales analytics & sales agent", () => {
     expect(summary.policiesAndDataQuality.amountDiscrepancyCount).toBe(1);
     expect(summary.policiesAndDataQuality.maxAmountDiscrepancy).toBe(5);
     expect(summary.policiesAndDataQuality.excludedNegativeOrDuplicateProcessedLines).toBe(1);
+
+    // Explicitly assert lowestPerformingSkus, monthlyTrends, orderStatusBreakdown, and vendorPerformance
+    expect(summary.lowestPerformingSkus[0]?.maskedSku).toBe("SKU-B");
+    expect(summary.lowestPerformingSkus[0]?.recognizedRevenue).toBe(30.15);
+
+    expect(summary.monthlyTrends).toHaveLength(2);
+    expect(summary.monthlyTrends[0]).toMatchObject({
+      month: "2025-07",
+      recognizedRevenue: 70.13,
+      recognizedUnitsSold: 5,
+      distinctOrderCount: 1,
+      momRevenueChangePercent: null,
+    });
+    expect(summary.monthlyTrends[1]).toMatchObject({
+      month: "2025-08",
+      recognizedRevenue: 45,
+      recognizedUnitsSold: 1,
+      distinctOrderCount: 1,
+      momRevenueChangePercent: -35.83,
+    });
+
+    const processedStatus = summary.orderStatusBreakdown.find((s) => s.orderStatus === "Processed");
+    expect(processedStatus?.lineCount).toBe(4);
+    expect(processedStatus?.totalAmount).toBe(160.13);
+
+    expect(summary.vendorPerformance.find((v) => v.name === "WareHouse")?.recognizedRevenue).toBe(84.98);
+    expect(summary.vendorPerformance.find((v) => v.name === "Import")?.recognizedRevenue).toBe(30.15);
+    expect(summary.vendorTypePerformance.find((v) => v.name === "Alpha")?.recognizedRevenue).toBe(84.98);
   });
 
   it("exports an 8-tab ExcelJS workbook and JSON reports using injected insight provider", async () => {

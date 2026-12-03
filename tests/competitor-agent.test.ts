@@ -301,4 +301,53 @@ describe("search service & competitor agent", () => {
       "Failed Research",
     ]);
   });
+
+  it("handles missing competitor price (PARTIAL_NO_PRICE) and computes exact differences when reference price matches", async () => {
+    const product = makeVendorProduct("BM-MATCH-1");
+    const mockSearch: ISearchService = {
+      providerName: "serper",
+      search: async (q) => [
+        {
+          title: "Competitor Recliner With Price",
+          url: "https://www.wayfair.com/p/with-price",
+          snippet: "Power recliner",
+          marketplace: "Wayfair",
+          displayedPrice: 600,
+          currency: "USD",
+          rawPriceText: "$600.00",
+          provider: "serper",
+          queryUsed: q,
+        },
+        {
+          title: "Competitor Recliner Without Price",
+          url: "https://www.target.com/p/no-price",
+          snippet: "Power recliner",
+          marketplace: "Target",
+          displayedPrice: null,
+          currency: null,
+          rawPriceText: null,
+          provider: "serper",
+          queryUsed: q,
+        },
+      ],
+    };
+
+    const agent = new CompetitorAgent({ searchService: mockSearch });
+    const res = await agent.run([product], {
+      salesRecords: [makeSalesRecord("BM-MATCH-1", 500, 1)],
+      writeOutputs: false,
+    });
+
+    const priced = res.report.items.find((i) => i.sourceUrl?.includes("with-price"))!;
+    expect(priced.verificationStatus).toBe("VERIFIED");
+    expect(priced.ourReferencePrice).toBe(500);
+    expect(priced.priceDifference).toBe(100);
+    expect(priced.percentageDifference).toBe(20);
+
+    const noPrice = res.report.items.find((i) => i.sourceUrl?.includes("no-price"))!;
+    expect(noPrice.verificationStatus).toBe("PARTIAL_NO_PRICE");
+    expect(noPrice.sourceUrl).toBe("https://www.target.com/p/no-price");
+    expect(noPrice.priceDifference).toBeNull();
+    expect(noPrice.percentageDifference).toBeNull();
+  });
 });
