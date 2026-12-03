@@ -39,7 +39,7 @@ export const EnvSchema = z
     IMAGE_API_KEY: optionalNonEmptyString,
     SEARCH_PROVIDER: z.preprocess(
       emptyStringToUndefined,
-      z.enum(["serper", "tavily", "google_cse", "none"]).default("serper"),
+      z.enum(["serper", "tavily", "google_cse", "gemini_search", "none"]).default("serper"),
     ),
     SEARCH_API_KEY: optionalNonEmptyString,
     GOOGLE_CSE_ID: optionalNonEmptyString,
