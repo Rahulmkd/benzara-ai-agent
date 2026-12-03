@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables
+.env
+.env.*.local
+
+# Logs and runtime outputs
+logs/*.log
+logs/*.jsonl
+output/*
+!output/.gitkeep
+images/*
+!images/.gitkeep
+
+# Test coverage
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

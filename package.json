@@ -1,0 +1,46 @@
+{
+  "name": "benzara-ai-agent",
+  "version": "0.1.0",
+  "description": "Automated E-Commerce AI Agent pipeline for product content generation, lifestyle imagery, competitor benchmarking, and sales analytics using LangGraph.js and Google Gemini.",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "pipeline": "tsx src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
+  },
+  "keywords": [
+    "ai-agent",
+    "langgraph",
+    "gemini",
+    "ecommerce",
+    "typescript"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "@google/genai": "^3.7.0",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.7",
+    "axios": "^1.22.0",
+    "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
+    "pino": "^10.4.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "pino-pretty": "^13.2.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
