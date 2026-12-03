@@ -247,6 +247,18 @@ function parseRetryAfterMs(headers?: Record<string, unknown>): number | undefine
   return undefined;
 }
 
+function extractRetryAfterFromMessage(message: string): number | undefined {
+  const retryInMatch = /retry in\s+(\d+(?:\.\d+)?)\s*s/i.exec(message);
+  if (retryInMatch && retryInMatch[1]) {
+    return Math.ceil(Number(retryInMatch[1]) * 1000);
+  }
+  const retryDelayMatch = /"retryDelay"\s*:\s*"(\d+)s"/i.exec(message);
+  if (retryDelayMatch && retryDelayMatch[1]) {
+    return Math.ceil(Number(retryDelayMatch[1]) * 1000);
+  }
+  return undefined;
+}
+
 /**
  * Converts an arbitrary thrown value into a structured AppError.
  */
@@ -306,6 +318,7 @@ export function normalizeError(error: unknown, fallbackContext?: Record<string, 
     if (statusCode === 429) {
       return new RateLimitError(error.message, {
         provider,
+        retryAfterMs: extractRetryAfterFromMessage(error.message),
         context: { errorName: error.name, errCode, ...fallbackContext },
         cause: error,
       });

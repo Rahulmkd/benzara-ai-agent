@@ -127,3 +127,45 @@ export function loadEnv(options: { forceReload?: boolean; envFilePath?: string }
 export function resetEnvCache(): void {
   cachedEnv = undefined;
 }
+
+const GeminiEnvSchema = z.object({
+  NODE_ENV: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(["development", "production", "test"]).default("development"),
+  ),
+  LOG_LEVEL: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).optional(),
+  ),
+  GEMINI_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string({ error: "GEMINI_API_KEY is required" }).trim().min(1, "GEMINI_API_KEY cannot be empty"),
+  ),
+  GEMINI_MODEL: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().min(1).default("gemini-3.5-flash-lite"),
+  ),
+});
+
+/**
+ * Loads and validates only Gemini + runtime logging environment variables
+ * for stages that do not require image or search provider credentials.
+ */
+export function loadGeminiEnv(envFilePath?: string): z.infer<typeof GeminiEnvSchema> {
+  dotenv.config({ path: envFilePath, quiet: true });
+  const result = GeminiEnvSchema.safeParse(process.env);
+  if (!result.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of result.error.issues) {
+      const key = issue.path.length > 0 ? issue.path.join(".") : "_root";
+      if (!fieldErrors[key]) fieldErrors[key] = [];
+      fieldErrors[key].push(issue.message);
+    }
+    throw new EnvValidationError(
+      "Invalid Gemini environment configuration",
+      fieldErrors,
+      result.error,
+    );
+  }
+  return result.data;
+}

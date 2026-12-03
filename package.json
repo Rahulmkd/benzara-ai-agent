@@ -16,6 +16,7 @@
     "inspect": "tsx src/data/run-inspection.ts",
     "clean:data": "tsx src/data/run-cleaning.ts",
     "sales:analyze": "tsx src/agents/sales/run-sales-agent.ts",
+    "content:generate": "tsx src/agents/content/run-content-agent.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
