@@ -1,7 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import axios, { type AxiosInstance } from "axios";
 import type { Logger } from "pino";
-import type { SearchProviderName, SearchResultItem } from "../models/competitor.schema.js";
+import {
+  type SearchProviderName,
+  SearchProviderNameSchema,
+  type SearchResultItem,
+} from "../models/competitor.schema.js";
 import { AppError, ErrorCode, ExternalApiError, normalizeError } from "../utils/errors.js";
 import { getLogger } from "../utils/logger.js";
 import { sleep, withRetry } from "../utils/retry.js";
@@ -235,7 +239,18 @@ export class SearchService implements ISearchService {
   private readonly logger: Logger;
 
   constructor(config: SearchServiceConfig) {
-    this.providerName = config.provider;
+    const providerParsed = SearchProviderNameSchema.safeParse(config.provider);
+    if (!providerParsed.success) {
+      throw new AppError(
+        `Unsupported search provider "${String(config.provider)}". Supported providers: serper, tavily, google_cse, gemini_search.`,
+        {
+          code: ErrorCode.CONFIGURATION_ERROR,
+          isRetryable: false,
+          context: { provider: config.provider },
+        },
+      );
+    }
+    this.providerName = providerParsed.data;
     this.apiKey = config.apiKey?.trim() ?? "";
     this.googleCseId = config.googleCseId?.trim();
     this.geminiModel = config.geminiModel ?? "gemini-3.5-flash-lite";
